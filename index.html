@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dubai Projesi - Online Proje Yönetimi</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#f4f6f8;--dark:#111827;--muted:#6b7280;--border:#e5e7eb}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--dark)}
+header{background:#0f172a;color:white;padding:26px 20px}
+.wrap{max-width:1320px;margin:auto}
+h1{margin:0;font-size:32px}
+header p{color:#cbd5e1;margin:8px 0 0}
+main{padding:20px}
+.grid{display:grid;grid-template-columns:410px 1fr;gap:18px}
+.card,.task{background:white;border:1px solid var(--border);border-radius:20px;padding:18px;box-shadow:0 6px 18px rgba(15,23,42,.05);margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:18px}
+.stat{background:white;color:#111827;border-radius:16px;padding:14px}
+.stat small{color:var(--muted)} .stat b{display:block;font-size:24px;margin-top:6px}
+label{font-weight:700;font-size:13px;margin-top:10px;display:block}
+input,select,textarea{width:100%;padding:11px;border:1px solid #d1d5db;border-radius:12px;margin-top:6px;font-size:14px;background:white}
+textarea{min-height:84px;resize:vertical}
+button{border:0;border-radius:12px;padding:11px 14px;font-weight:700;cursor:pointer}
+.primary{background:#0f172a;color:white}.secondary{background:#f1f5f9;color:#0f172a}.danger{background:#fee2e2;color:#991b1b}
+.actions,.teamlist,.badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.badge,.person{padding:5px 9px;border-radius:999px;font-size:12px;font-weight:700}
+.person,.personbadge{background:#fff7ed;color:#9a3412;border:1px solid #fed7aa}
+.s-bekliyor{background:#f1f5f9;color:#334155}.s-yapiliyor{background:#dbeafe;color:#1e40af}.s-beklemede{background:#fef3c7;color:#92400e}.s-tamamlandi{background:#dcfce7;color:#166534}
+.p-dusuk{background:#f1f5f9;color:#334155}.p-orta{background:#e0e7ff;color:#3730a3}.p-yuksek{background:#ffedd5;color:#9a3412}.p-acil{background:#fee2e2;color:#991b1b}
+.progressbar{height:11px;background:#e5e7eb;border-radius:999px;overflow:hidden}.progressbar div{height:100%;background:#0f172a}
+.filters{display:grid;grid-template-columns:1fr 155px 155px 130px;gap:10px}
+.task-controls{display:grid;grid-template-columns:1.4fr 1fr 1fr 85px;gap:8px;margin-top:12px}
+select[multiple]{min-height:120px}
+.note{font-size:13px;color:var(--muted);line-height:1.45}
+.commentbox{background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:12px;margin-top:14px}
+.comment{background:white;border:1px solid #e5e7eb;border-radius:12px;padding:10px;margin-top:8px}
+.comment-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:#64748b}
+.comment-grid{display:grid;grid-template-columns:150px 160px 1fr;gap:8px;margin-top:10px}
+.doc{background:#f8fafc;border:1px solid #cbd5e1;padding:10px;border-radius:12px;margin-top:8px;font-size:14px}
+.doc a{color:#2563eb;text-decoration:none;font-weight:700}
+.statusline{font-weight:700;margin:10px 0;color:#475569}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.filters,.task-controls,.comment-grid{grid-template-columns:1fr}h1{font-size:25px}}
+</style>
+</head>
+<body>
+<header>
+<div class="wrap">
+<h1>Dubai Projesi</h1>
+<p>Online veritabanlı görev, yorum, doküman ve ekip takip sistemi.</p>
+<div class="stats">
+<div class="stat"><small>Toplam</small><b id="statTotal">0</b></div>
+<div class="stat"><small>Yapılıyor</small><b id="statActive">0</b></div>
+<div class="stat"><small>Tamamlandı</small><b id="statDone">0</b></div>
+<div class="stat"><small>Acil/Yüksek</small><b id="statUrgent">0</b></div>
+<div class="stat"><small>İlerleme</small><b id="statProgress">%0</b></div>
+</div>
+</div>
+</header>
+
+<main class="wrap">
+<div class="card">
+<h2>Bağlantı Ayarları</h2>
+<p class="note">Aşağıya Supabase Project URL ve Anon Key gir. Bir kez kaydedince bu cihazda kalır.</p>
+<div class="filters">
+<input id="supabaseUrl" placeholder="Supabase Project URL">
+<input id="supabaseKey" placeholder="Supabase anon public key">
+<button class="primary" onclick="saveConfig()">Bağlan</button>
+<button class="secondary" onclick="loadAll()">Aktüalize Et</button>
+</div>
+<div id="connectionStatus" class="statusline">Bağlantı bekleniyor.</div>
+</div>
+
+<div class="grid">
+<section>
+<div class="card">
+<h2>Yeni Görev Ekle</h2>
+<label>Görev Başlığı</label><input id="title">
+<label>Açıklama</label><textarea id="description"></textarea>
+<label>Sorumlu Kişiler</label><div id="ownersCheckboxes" class="teamlist"></div>
+<label>Durum</label><select id="status"><option>Bekliyor</option><option>Yapılıyor</option><option>Beklemede</option><option>Tamamlandı</option></select>
+<label>Öncelik</label><select id="priority"><option>Düşük</option><option selected>Orta</option><option>Yüksek</option><option>Acil</option></select>
+<label>Termin Tarihi</label><input id="dueDate" type="date">
+<label>İlerleme (%)</label><input id="progress" type="number" min="0" max="100" value="0">
+<label>Başlangıç Notu</label><textarea id="notes"></textarea>
+<label>PDF / Word / Excel Dokümanları</label><input id="file" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.png,.jpg,.jpeg">
+<div class="actions"><button class="primary" onclick="addTask()">Görevi Online Kaydet</button></div>
+</div>
+<div class="card"><h2>Ekip</h2><div class="teamlist" id="teamList"></div></div>
+</section>
+
+<section>
+<div class="card">
+<div class="filters">
+<input id="search" placeholder="Ara..." oninput="render()">
+<select id="filterStatus" onchange="render()"><option>Tümü</option><option>Bekliyor</option><option>Yapılıyor</option><option>Beklemede</option><option>Tamamlandı</option></select>
+<select id="filterOwner" onchange="render()"><option>Tüm Kişiler</option></select>
+<button class="secondary" onclick="loadAll()">Aktüalize Et</button>
+</div>
+</div>
+<div id="taskList"></div>
+</section>
+</div>
+</main>
+
+<script>
+let SUPABASE_URL = localStorage.getItem("dubai_supabase_url") || "";
+let SUPABASE_KEY = localStorage.getItem("dubai_supabase_key") || "";
+let sb = null;
+
+let members = ["Ramazan","Nazmi","Gönül","Sefa","Serdar","Zornitsa","Tufan"];
+let tasks = [];
+
+document.getElementById("supabaseUrl").value = SUPABASE_URL;
+document.getElementById("supabaseKey").value = SUPABASE_KEY;
+
+function connect(){
+  if(!SUPABASE_URL || !SUPABASE_KEY){
+    document.getElementById("connectionStatus").innerText = "Supabase bilgileri girilmedi.";
+    return false;
+  }
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  document.getElementById("connectionStatus").innerText = "Bağlantı hazır. Aktüalize Et düğmesine basabilirsin.";
+  return true;
+}
+
+function saveConfig(){
+  SUPABASE_URL = document.getElementById("supabaseUrl").value.trim();
+  SUPABASE_KEY = document.getElementById("supabaseKey").value.trim();
+  localStorage.setItem("dubai_supabase_url", SUPABASE_URL);
+  localStorage.setItem("dubai_supabase_key", SUPABASE_KEY);
+  connect();
+  loadAll();
+}
+
+function escapeHtml(str){return String(str||"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;"}[m]));}
+function getSelectedOwners(){return Array.from(document.querySelectorAll('.ownerCheck:checked')).map(x=>x.value);}
+function slugStatus(s){return s==="Tamamlandı"?"s-tamamlandi":s==="Yapılıyor"?"s-yapiliyor":s==="Beklemede"?"s-beklemede":"s-bekliyor";}
+function slugPriority(p){return p==="Acil"?"p-acil":p==="Yüksek"?"p-yuksek":p==="Orta"?"p-orta":"p-dusuk";}
+
+function renderBase(){
+  document.getElementById("ownersCheckboxes").innerHTML = members.map(m=>`
+    <label style="display:flex;align-items:center;gap:8px;margin:6px 0;font-weight:600">
+      <input type="checkbox" class="ownerCheck" value="${escapeHtml(m)}" style="width:auto">${escapeHtml(m)}
+    </label>`).join("");
+  document.getElementById("teamList").innerHTML = members.map(m=>`<span class="person">${escapeHtml(m)}</span>`).join("");
+  const fo = document.getElementById("filterOwner");
+  const current = fo.value || "Tüm Kişiler";
+  fo.innerHTML = `<option>Tüm Kişiler</option>` + members.map(m=>`<option>${escapeHtml(m)}</option>`).join("");
+  fo.value = members.includes(current) ? current : "Tüm Kişiler";
+}
+
+function renderStats(){
+  const total=tasks.length;
+  const active=tasks.filter(t=>t.status==="Yapılıyor").length;
+  const done=tasks.filter(t=>t.status==="Tamamlandı").length;
+  const urgent=tasks.filter(t=>t.priority==="Acil"||t.priority==="Yüksek").length;
+  const avg=total?Math.round(tasks.reduce((a,t)=>a+Number(t.progress||0),0)/total):0;
+  statTotal.innerText=total; statActive.innerText=active; statDone.innerText=done; statUrgent.innerText=urgent; statProgress.innerText="%"+avg;
+}
+
+function render(){
+  renderBase(); renderStats();
+  const q=(document.getElementById("search").value||"").toLowerCase();
+  const fs=document.getElementById("filterStatus").value;
+  const fo=document.getElementById("filterOwner").value;
+  const list=tasks.filter(t=>{
+    const text=(t.title+" "+t.description+" "+(t.owners||[]).join(" ")+" "+t.notes+" "+(t.activities||[]).map(a=>a.text).join(" ")+" "+(t.files||[]).map(f=>f.name).join(" ")).toLowerCase();
+    return (!q||text.includes(q)) && (fs==="Tümü"||t.status===fs) && (fo==="Tüm Kişiler"||(t.owners||[]).includes(fo));
+  });
+  document.getElementById("taskList").innerHTML = list.length ? list.map(t=>`
+  <div class="task">
+    <h3>${escapeHtml(t.title)}</h3>
+    <div class="note">Sorumlu: <b>${(t.owners||[]).map(escapeHtml).join(", ")}</b> · Termin: ${escapeHtml(t.due_date||"-")}</div>
+    <p>${escapeHtml(t.description)}</p>
+    <div class="badges">
+      <span class="badge ${slugStatus(t.status)}">${escapeHtml(t.status)}</span>
+      <span class="badge ${slugPriority(t.priority)}">${escapeHtml(t.priority)}</span>
+      ${(t.owners||[]).map(o=>`<span class="badge personbadge">${escapeHtml(o)}</span>`).join("")}
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px"><span>İlerleme</span><b>%${Number(t.progress||0)}</b></div>
+    <div class="progressbar"><div style="width:${Number(t.progress||0)}%"></div></div>
+
+    <div class="task-controls">
+      <select multiple onchange="updateOwners('${t.id}', this)">${members.map(m=>`<option ${(t.owners||[]).includes(m)?"selected":""}>${escapeHtml(m)}</option>`).join("")}</select>
+      <select onchange="updateTask('${t.id}','status',this.value)">${["Bekliyor","Yapılıyor","Beklemede","Tamamlandı"].map(s=>`<option ${s===t.status?"selected":""}>${s}</option>`).join("")}</select>
+      <select onchange="updateTask('${t.id}','priority',this.value)">${["Düşük","Orta","Yüksek","Acil"].map(p=>`<option ${p===t.priority?"selected":""}>${p}</option>`).join("")}</select>
+      <input type="number" min="0" max="100" value="${Number(t.progress||0)}" onchange="updateTask('${t.id}','progress',this.value)">
+    </div>
+
+    <label>Genel Not</label>
+    <textarea onchange="updateTask('${t.id}','notes',this.value)">${escapeHtml(t.notes||"")}</textarea>
+
+    <div class="commentbox">
+      <b>Görev Günlüğü / Yorumlar</b>
+      ${(t.activities||[]).map(a=>`
+        <div class="comment">
+          <div class="comment-top"><span class="badge personbadge">${escapeHtml(a.person)}</span><span class="badge s-yapiliyor">${escapeHtml(a.type)}</span><span>${escapeHtml(new Date(a.created_at).toLocaleString("tr-TR"))}</span></div>
+          <div>${escapeHtml(a.text)}</div>
+        </div>`).join("") || `<p class="note">Henüz yorum yok.</p>`}
+      <div class="comment-grid">
+        <select id="actPerson-${t.id}">${members.map(m=>`<option>${escapeHtml(m)}</option>`).join("")}</select>
+        <select id="actType-${t.id}"><option>Yaptım / Teslim Ettim</option><option>Düzeltme Teklifi</option><option>Soru</option><option>Bilgi</option></select>
+        <input id="actText-${t.id}" placeholder="Yorum yaz...">
+      </div>
+      <button class="secondary" style="margin-top:8px" onclick="addActivity('${t.id}')">Yorum Ekle</button>
+    </div>
+
+    <label>Ek Doküman Yükle</label>
+    <input type="file" multiple onchange="uploadFiles('${t.id}', this.files)" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.png,.jpg,.jpeg">
+    ${(t.files||[]).map(f=>`<div class="doc">📄 ${escapeHtml(f.name)}<br><a href="${f.url}" target="_blank">Dosyayı Aç</a></div>`).join("")}
+
+    <div class="actions"><button class="danger" onclick="deleteTask('${t.id}')">Görevi Sil</button></div>
+  </div>`).join("") : `<div class="card">Henüz görev yok.</div>`;
+}
+
+async function loadAll(){
+  if(!sb && !connect()) return;
+  document.getElementById("connectionStatus").innerText = "Veriler yükleniyor...";
+  const { data: tData, error: tErr } = await sb.from("tasks").select("*").order("created_at", {ascending:false});
+  if(tErr){ alert("Görevler yüklenemedi: " + tErr.message); return; }
+
+  const taskIds = (tData||[]).map(t=>t.id);
+  let aData=[], fData=[];
+  if(taskIds.length){
+    const {data: acts} = await sb.from("activities").select("*").in("task_id", taskIds).order("created_at", {ascending:true});
+    const {data: files} = await sb.from("files").select("*").in("task_id", taskIds).order("created_at", {ascending:true});
+    aData = acts || []; fData = files || [];
+  }
+  tasks = (tData||[]).map(t => ({
+    ...t,
+    activities: aData.filter(a=>a.task_id===t.id),
+    files: fData.filter(f=>f.task_id===t.id)
+  }));
+  document.getElementById("connectionStatus").innerText = "Veriler aktüalize edildi.";
+  render();
+}
+
+async function addTask(){
+  if(!sb && !connect()) return;
+  const title=document.getElementById("title").value.trim();
+  if(!title){ alert("Görev başlığı gerekli."); return; }
+  const owners=getSelectedOwners();
+  if(!owners.length){ alert("En az bir sorumlu seç."); return; }
+  const payload={
+    title,
+    description:document.getElementById("description").value.trim(),
+    owners,
+    status:document.getElementById("status").value,
+    priority:document.getElementById("priority").value,
+    due_date:document.getElementById("dueDate").value || null,
+    progress:Number(document.getElementById("progress").value||0),
+    notes:document.getElementById("notes").value.trim()
+  };
+  if(payload.status==="Tamamlandı") payload.progress=100;
+  const {data: inserted,error}=await sb.from("tasks").insert(payload).select().single();
+  if(error){ alert("Kaydedilemedi: "+error.message); return; }
+  await uploadFiles(inserted.id, document.getElementById("file").files, false);
+  ["title","description","dueDate","notes"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("progress").value=0; document.getElementById("file").value="";
+  document.querySelectorAll(".ownerCheck").forEach(x=>x.checked=false);
+  await loadAll();
+}
+
+async function updateTask(id,field,value){
+  if(!sb && !connect()) return;
+  if(field==="progress") value=Math.max(0,Math.min(100,Number(value||0)));
+  const payload = {[field]: value};
+  if(field==="status" && value==="Tamamlandı") payload.progress = 100;
+  const {error}=await sb.from("tasks").update(payload).eq("id", id);
+  if(error){ alert("Güncellenemedi: "+error.message); return; }
+  await loadAll();
+}
+
+async function updateOwners(id, el){
+  const owners=Array.from(el.selectedOptions).map(o=>o.value);
+  if(!owners.length){ alert("En az bir sorumlu seçili kalmalı."); loadAll(); return; }
+  await updateTask(id, "owners", owners);
+}
+
+async function addActivity(id){
+  if(!sb && !connect()) return;
+  const person=document.getElementById("actPerson-"+id).value;
+  const type=document.getElementById("actType-"+id).value;
+  const text=document.getElementById("actText-"+id).value.trim();
+  if(!text){ alert("Yorum yaz."); return; }
+  const {error}=await sb.from("activities").insert({task_id:id, person, type, text});
+  if(error){ alert("Yorum eklenemedi: "+error.message); return; }
+  await loadAll();
+}
+
+async function uploadFiles(taskId, fileList, reload=true){
+  if(!sb && !connect()) return;
+  const files=Array.from(fileList||[]);
+  for(const file of files){
+    const safeName = file.name.replace(/[^a-zA-Z0-9ğüşöçıİĞÜŞÖÇ._-]/g, "_");
+    const path = taskId + "/" + Date.now() + "-" + safeName;
+    const {error: upErr}=await sb.storage.from("project-files").upload(path, file, {upsert:false});
+    if(upErr){ alert("Dosya yüklenemedi: "+upErr.message); continue; }
+    const {data: pub}=sb.storage.from("project-files").getPublicUrl(path);
+    await sb.from("files").insert({task_id:taskId, name:file.name, path:path, url:pub.publicUrl});
+  }
+  if(reload) await loadAll();
+}
+
+async function deleteTask(id){
+  if(!confirm("Görev silinsin mi?")) return;
+  const {error}=await sb.from("tasks").delete().eq("id", id);
+  if(error){ alert("Silinemedi: "+error.message); return; }
+  await loadAll();
+}
+
+connect();
+renderBase();
+if(SUPABASE_URL && SUPABASE_KEY) loadAll();
+</script>
+</body>
+</html>
